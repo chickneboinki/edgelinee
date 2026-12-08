@@ -1,11 +1,13 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { insight } from "@/lib/prop-insight";
+import { InsightBadges } from "@/components/app/insight-badges";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { OddsButton, Pills } from "@/components/app/ui";
 import { hitRate, type Side } from "@/lib/props-math";
 import { bookName, LEAGUES, type LeagueId } from "@/lib/sports";
-import { logQuery, propsQuery } from "@/lib/props-queries";
+import { logQuery, propsQuery, teamTableQuery } from "@/lib/props-queries";
 
 const isLeague = (v: unknown): v is LeagueId => LEAGUES.some((l) => l.id === v);
 
@@ -36,7 +38,9 @@ function PropPage() {
   const { data: log } = useSuspenseQuery(logQuery(league, p?.player ?? "", p?.marketKey ?? ""));
   const [n, setN] = useState<"5" | "10" | "20">("10");
   const [side, setSide] = useState<Side>(initial);
+  const { data: table = [] } = useQuery(teamTableQuery(league));
   if (!p) return null;
+  const ins = insight(p, side, log, table);
   const quote = side === "Over" ? p.over : p.under;
   const all = log?.games ?? [];
   const games = all.slice(0, Number(n)).reverse();
@@ -64,6 +68,16 @@ function PropPage() {
             <div key={k} className="rounded-xl border bg-card p-2"><p className="text-xs font-bold text-muted-foreground">{k}</p><p className={`font-display text-lg font-extrabold ${(v ?? 0) >= 60 ? "text-success" : ""}`}>{v === null ? "—" : `${v}%`}</p></div>
           ))}
         </div>
+        <section className="rounded-2xl border bg-card p-4 shadow-card">
+          <h2 className="font-display text-lg font-bold">Matchup & Edgeline score</h2>
+          <div className="mt-2"><InsightBadges i={ins} /></div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-muted p-2"><p className="text-xs font-bold text-muted-foreground">Score</p><p className="font-display text-lg font-extrabold">{ins.model ? ins.model.score : "—"}</p></div>
+            <div className="rounded-xl bg-muted p-2"><p className="text-xs font-bold text-muted-foreground">EV</p><p className={`font-display text-lg font-extrabold ${(ins.model?.ev ?? 0) > 0 ? "text-success" : ""}`}>{ins.model?.ev == null ? "—" : `${ins.model.ev > 0 ? "+" : ""}${(ins.model.ev * 100).toFixed(1)}%`}</p></div>
+            <div className="rounded-xl bg-muted p-2"><p className="text-xs font-bold text-muted-foreground">vs {ins.opp?.abbr ?? "opp"}</p><p className="font-display text-lg font-extrabold">{ins.rates.vsOpp === null ? "—" : `${ins.rates.vsOpp}%`}</p><p className="text-[10px] text-muted-foreground">{ins.vsOppN} games</p></div>
+          </div>
+          {ins.opp && <p className="mt-3 text-xs text-muted-foreground">{ins.opp.name} defense ranks #{ins.opp.defRank} of {ins.teams}, allowing {ins.opp.papg.toFixed(1)} pts over its last 10 ({ins.opp.record}).</p>}
+        </section>
         <section className="rounded-2xl border bg-card p-4 shadow-card">
           <div className="mb-4 flex items-center justify-between"><div><h2 className="font-display text-lg font-bold">Game log</h2><p className="text-xs text-muted-foreground">Avg {avg.toFixed(1)}</p></div><Pills items={[{ id: "5", label: "L5" }, { id: "10", label: "L10" }, { id: "20", label: "L20" }]} value={n} onChange={setN} /></div>
           {games.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No recent games found for this player.</p> : <>
