@@ -21,7 +21,7 @@ async function getJson<T>(url: string, ttlMs: number): Promise<T | null> {
     return v;
   } catch (e) { console.error("Stats fetch error", e); return null; }
 }
-const espn = <T,>(league: LeagueId, path: string, ttl = 10 * 60_000) =>
+export const espn = <T,>(league: LeagueId, path: string, ttl = 10 * 60_000) =>
   getJson<T>(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[league]}/${path}`, ttl);
 
 // ---------- injuries ----------

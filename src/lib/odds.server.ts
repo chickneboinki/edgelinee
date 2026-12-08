@@ -1,3 +1,4 @@
+import { espn } from "./stats.server";
 import { LEAGUES, sampleGames, type BookLine, type Game, type GamesResult, type LeagueId } from "./sports";
 
 type OddsApiEvent = {
@@ -39,21 +40,54 @@ function mapEvent(league: LeagueId, e: OddsApiEvent): Game {
   };
 }
 
+type EspnBoard = { events?: { id: string; date: string; competitions?: { competitors?: { homeAway: string; team: { displayName: string; abbreviation: string }; records?: { summary: string }[] }[]; odds?: { provider?: { name?: string }; spread?: number; overUnder?: number; homeTeamOdds?: { moneyLine?: number; spreadOdds?: number }; awayTeamOdds?: { moneyLine?: number; spreadOdds?: number }; overOdds?: number; underOdds?: number }[] }[] }[] };
+
+/** Backup when The Odds API is down/out of credits: real schedule + ESPN's posted (DraftKings) lines. */
+async function espnGames(league: LeagueId, day: string): Promise<Game[] | null> {
+  const board = await espn<EspnBoard>(league, `scoreboard?dates=${day.replace(/-/g, "")}`, 5 * 60_000);
+  if (!board?.events?.length) return null;
+  return board.events.flatMap((e) => {
+    const c = e.competitions?.[0];
+    const h = c?.competitors?.find((x) => x.homeAway === "home"), a = c?.competitors?.find((x) => x.homeAway === "away");
+    if (!h || !a) return [];
+    const o = c?.odds?.[0];
+    const line: BookLine = { book: "draftkings" };
+    const hm = o?.homeTeamOdds?.moneyLine, am = o?.awayTeamOdds?.moneyLine;
+    if (hm != null && am != null) line.ml = { home: hm, away: am };
+    if (o?.spread != null) line.spread = { home: { point: o.spread, price: o.homeTeamOdds?.spreadOdds ?? -110 }, away: { point: -o.spread, price: o.awayTeamOdds?.spreadOdds ?? -110 } };
+    if (o?.overUnder != null) line.total = { over: { point: o.overUnder, price: o.overOdds ?? -110 }, under: { point: o.overUnder, price: o.underOdds ?? -110 } };
+    const stats = sampleGames(league, day)[0]?.stats ?? { homeL10: 50, awayL10: 50, h2hHome: 50, overL10: 50 };
+    const game: Game = {
+      id: `espn-${e.id}`, league, commence: e.date, lines: line.ml || line.spread || line.total ? [line] : [], betPctHome: 50, stats,
+      home: { name: h.team.displayName, abbr: h.team.abbreviation, record: h.records?.[0]?.summary ?? "" },
+      away: { name: a.team.displayName, abbr: a.team.abbreviation, record: a.records?.[0]?.summary ?? "" },
+    };
+    return [game];
+  });
+}
+
+async function fallback(league: LeagueId, day: string, why: string): Promise<GamesResult> {
+  const g = await espnGames(league, day).catch(() => null);
+  if (g) return { games: g, live: true, error: "Live multi-book odds are paused — showing ESPN's posted lines." };
+  return { games: sampleGames(league, day), live: false, error: why };
+}
+
 export async function loadGames(league: LeagueId, day: string): Promise<GamesResult> {
   const key = process.env["ODDS_API_KEY"];
   const meta = LEAGUES.find((l) => l.id === league);
-  if (!key || !meta) return { games: sampleGames(league, day), live: false };
+  if (!meta) return { games: sampleGames(league, day), live: false };
+  if (!key) return fallback(league, day, "Showing sample lines.");
   try {
     const url = `https://api.the-odds-api.com/v4/sports/${meta.oddsKey}/odds?regions=us,us2&markets=h2h,spreads,totals&oddsFormat=american&apiKey=${key}`;
     const res = await fetch(url);
     if (!res.ok) {
       console.error("Odds API error", res.status, await res.text());
-      return { games: sampleGames(league, day), live: false, error: "Live odds are unavailable right now — showing sample lines." };
+      return fallback(league, day, "Live odds are unavailable right now — showing sample lines.");
     }
     const events = (await res.json()) as OddsApiEvent[];
     return { games: events.map((e) => mapEvent(league, e)), live: true };
   } catch (err) {
     console.error("Odds API fetch failed", err);
-    return { games: sampleGames(league, day), live: false, error: "Live odds are unavailable right now — showing sample lines." };
+    return fallback(league, day, "Live odds are unavailable right now — showing sample lines.");
   }
 }

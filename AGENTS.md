@@ -30,7 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Odds come from The Odds API via `src/lib/odds.server.ts` (secret `ODDS_API_KEY`); without a key or on error it falls back to seeded sample data so pages never break.
+- Odds come from The Odds API via `src/lib/odds.server.ts` (secret `ODDS_API_KEY`); on missing key or error it falls back to ESPN scoreboard lines, then seeded sample data, so pages never break.
 - Betting math lives in pure `src/lib/odds-math.ts` / `src/lib/ev.ts` with tests in `src/test/` — keep EV logic out of components.
 - Sample data must be seeded (`seeded()` in `src/lib/sports.ts`), never Math.random, so SSR and client render the same.
 - Picks are stored in the browser (`src/lib/picks.ts`) until accounts exist.
