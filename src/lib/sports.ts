@@ -39,9 +39,19 @@ export type BookLine = {
   spread?: { home: Price; away: Price };
   total?: { over: Price; under: Price };
 };
+export type GameStatus = {
+  state: "pre" | "in" | "post";
+  detail: string;
+  period?: number;
+  clock?: string;
+  homeScore?: number;
+  awayScore?: number;
+};
 export type Game = {
   id: string;
   league: LeagueId;
+  espnId?: string;
+  status?: GameStatus;
   home: Team;
   away: Team;
   commence: string;
@@ -164,6 +174,16 @@ const PLAYERS: { name: string; team: string; opp: string; pos: string; league: L
   { name: "De'Anthony Melton", team: "GSW", opp: "NOP", pos: "SG", league: "nba", markets: [["Points + Assists", 8.5]] },
   { name: "CeeDee Lamb", team: "DAL", opp: "SEA", pos: "WR", league: "nfl", markets: [["Receiving Yards", 78.5], ["Receptions", 6.5]] },
   { name: "Lamar Jackson", team: "BAL", opp: "PIT", pos: "QB", league: "nfl", markets: [["Passing Yards", 224.5], ["Rushing Yards", 52.5]] },
+  { name: "Connor McDavid", team: "EDM", opp: "CGY", pos: "C", league: "nhl", markets: [["Points", 1.5], ["Shots on Goal", 3.5]] },
+  { name: "Auston Matthews", team: "TOR", opp: "BOS", pos: "C", league: "nhl", markets: [["Goals", 0.5], ["Shots on Goal", 4.5]] },
+  { name: "Shohei Ohtani", team: "LAD", opp: "SF", pos: "DH", league: "mlb", markets: [["Hits", 1.5], ["Total Bases", 2.5]] },
+  { name: "Aaron Judge", team: "NYY", opp: "BOS", pos: "RF", league: "mlb", markets: [["Hits", 1.5], ["RBIs", 1.5]] },
+  { name: "Arch Manning", team: "TEX", opp: "ORE", pos: "QB", league: "ncaaf", markets: [["Passing Yards", 245.5], ["Rushing Yards", 28.5]] },
+  { name: "Jeremiah Smith", team: "OSU", opp: "MICH", pos: "WR", league: "ncaaf", markets: [["Receiving Yards", 88.5], ["Receptions", 6.5]] },
+  { name: "Cameron Boozer", team: "DUKE", opp: "KU", pos: "F", league: "ncaab", markets: [["Points", 19.5], ["Rebounds", 9.5]] },
+  { name: "Darryn Peterson", team: "KU", opp: "DUKE", pos: "G", league: "ncaab", markets: [["Points", 18.5], ["Assists", 4.5]] },
+  { name: "Erling Haaland", team: "MCI", opp: "ARS", pos: "ST", league: "soccer", markets: [["Shots", 3.5], ["Goals", 0.5]] },
+  { name: "Bukayo Saka", team: "ARS", opp: "MCI", pos: "RW", league: "soccer", markets: [["Shots on Target", 1.5], ["Shots", 2.5]] },
 ];
 
 export function sampleProps(league: LeagueId, day: string): PlayerProp[] {
