@@ -9,3 +9,13 @@ export function nextDays(n: number) {
 }
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 export const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+/** Day strip around a center date: `back` days before through `fwd` days after. */
+export function dayRange(back: number, fwd: number) {
+  const today = todayISO();
+  const base = Date.parse(`${today}T12:00:00Z`);
+  return Array.from({ length: back + fwd + 1 }, (_, k) => {
+    const d = new Date(base + (k - back) * 86400_000);
+    const iso = d.toISOString().slice(0, 10);
+    return { id: iso, label: iso === today ? "Today" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), sub: d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) };
+  });
+}

@@ -107,6 +107,7 @@ export type LiveProp = {
   over?: Quote; under?: Quote; matchup: string; commence: string; books: { book: string; over?: number; under?: number }[];
   projection?: boolean; seasonAvg?: number; team?: string; opp?: string; position?: string;
   history?: { date: string; opp: string; value: number }[];
+  result?: { actual: number; outcome: "over" | "under" | "push" };
 };
 type OddsEvent = { id: string; commence_time: string; home_team: string; away_team: string };
 type OddsEventOdds = { bookmakers?: { key: string; markets: { key: string; outcomes: { name: string; description?: string; price: number; point?: number }[] }[] }[] };
@@ -157,14 +158,15 @@ function sampleLiveProps(league: LeagueId): LiveProp[] {
   });
 }
 
-export async function loadProps(league: LeagueId): Promise<{ props: LiveProp[]; live: boolean; error?: string }> {
-  if (league === "nba" && process.env["ODDS_API_KEY"]) {
+export async function loadProps(league: LeagueId, day?: string): Promise<{ props: LiveProp[]; live: boolean; error?: string }> {
+  const isToday = !day || day === new Date().toISOString().slice(0, 10);
+  if (isToday && league === "nba" && process.env["ODDS_API_KEY"]) {
     const live = await loadBookProps(league);
     if (live.props.length) return live;
   }
-  const projected = await loadProjectionProps(league).catch(() => []);
+  const projected = await loadProjectionProps(league, day).catch(() => []);
   if (projected.length) return { props: projected, live: false, error: "Edgeline projection odds — our model, not sportsbook prices." };
-  return { props: sampleLiveProps(league), live: false, error: "Edgeline projection odds." };
+  return { props: isToday ? sampleLiveProps(league) : [], live: false, error: "Edgeline projection odds." };
 }
 
 // ---------- player game log ----------

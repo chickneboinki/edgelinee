@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
+  useSearch,
   createRootRouteWithContext,
   useRouter,
   HeadContent,
@@ -145,14 +146,20 @@ const NAV = [
   { to: "/picks", label: "My picks", icon: Ticket },
 ] as const;
 
+function useCarry() {
+  const s = useSearch({ strict: false }) as { league?: string; day?: string };
+  return { ...(s.league ? { league: s.league } : {}), ...(s.day ? { day: s.day } : {}) };
+}
+
 function TopNav() {
+  const carry = useCarry();
   return (
     <header className="sticky top-0 z-40 hidden border-b bg-background/85 backdrop-blur md:block">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-8 px-4">
         <Link to="/" className="font-display text-xl font-black tracking-tight">edge<span className="text-primary">line</span></Link>
         <nav className="flex gap-1">
           {NAV.map((n) => (
-            <Link key={n.to} to={n.to} activeOptions={{ exact: n.to === "/" }}
+            <Link key={n.to} to={n.to} search={n.to === "/picks" ? {} : (carry as never)} activeOptions={{ exact: n.to === "/" }}
               className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold text-muted-foreground hover:text-foreground"
               activeProps={{ className: "bg-ink !text-ink-foreground" }}>
               <n.icon className="size-4" />{n.label}
@@ -166,10 +173,11 @@ function TopNav() {
 }
 
 function BottomNav() {
+  const carry = useCarry();
   return (
     <nav className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-full border bg-card/90 p-1 shadow-card backdrop-blur md:hidden">
       {NAV.map((n) => (
-        <Link key={n.to} to={n.to} activeOptions={{ exact: n.to === "/" }}
+        <Link key={n.to} to={n.to} search={n.to === "/picks" ? {} : (carry as never)} activeOptions={{ exact: n.to === "/" }}
           className="flex flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-bold text-foreground"
           activeProps={{ className: "bg-primary/15 !text-primary" }}>
           <n.icon className="size-5" />{n.label}

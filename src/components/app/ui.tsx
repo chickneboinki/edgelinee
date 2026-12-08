@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Plus } from "lucide-react";
+import { CalendarDays, Check, Plus } from "lucide-react";
+import { dayRange } from "@/lib/dates";
 import type { ReactNode } from "react";
 import { formatAmerican } from "@/lib/odds-math";
 import { LEAGUES, bookName, type LeagueId } from "@/lib/sports";
@@ -80,6 +81,32 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
       <p className="max-w-xs font-display text-lg font-bold">{title}</p>
       {children}
     </div>
+  );
+}
+
+/** Date strip (3 days back, 5 ahead) plus a calendar to jump to any day. */
+export function DayPicker({ value, onChange }: { value: string; onChange: (d: string) => void }) {
+  const items = dayRange(3, 5);
+  const list = items.some((i) => i.id === value) ? items : [{ id: value, label: new Date(`${value}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), sub: "Picked" }, ...items];
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1"><Pills items={list} value={value} onChange={onChange} /></div>
+      <label className="relative grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg border bg-card" aria-label="Pick a date">
+        <CalendarDays className="size-4" />
+        <input type="date" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+      </label>
+    </div>
+  );
+}
+
+/** Graded result for a finished game's prop, from the final box score. */
+export function ResultBadge({ r, side, market }: { r: { actual: number; outcome: "over" | "under" | "push" }; side: "Over" | "Under"; market: string }) {
+  const hit = r.outcome === side.toLowerCase();
+  const label = r.outcome === "push" ? "PUSH" : hit ? "HIT" : "MISSED";
+  return (
+    <p className={cn("mt-2 rounded-lg px-2 py-1 text-xs font-extrabold", r.outcome === "push" ? "bg-muted text-muted-foreground" : hit ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
+      {label} · Final {r.actual} {market}
+    </p>
   );
 }
 

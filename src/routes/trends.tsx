@@ -1,17 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { DataNotice, Empty, HitBar, LeagueTabs, OddsButton, PageHeader } from "@/components/app/ui";
+import { DataNotice, Empty, HitBar, LeagueTabs, OddsButton, PageHeader, DayPicker } from "@/components/app/ui";
 import { fmtDay, fmtTime, todayISO } from "@/lib/dates";
 import { getTrends } from "@/lib/stats.functions";
 import { LEAGUES, type LeagueId } from "@/lib/sports";
 
 const isLeague = (v: unknown): v is LeagueId => LEAGUES.some((l) => l.id === v);
-const trendsQuery = (league: LeagueId) => queryOptions({ queryKey: ["trends", league], queryFn: () => getTrends({ data: { league, day: todayISO() } }), staleTime: 10 * 60_000 });
+const trendsQuery = (league: LeagueId, day: string) => queryOptions({ queryKey: ["trends", league, day], queryFn: () => getTrends({ data: { league, day } }), staleTime: 10 * 60_000 });
 
 export const Route = createFileRoute("/trends")({
-  validateSearch: (s: Record<string, unknown>): { league?: LeagueId } => (isLeague(s["league"]) ? { league: s["league"] } : {}),
-  loaderDeps: ({ search }) => ({ league: search.league ?? "nba" }),
-  loader: ({ context, deps }) => context.queryClient.ensureQueryData(trendsQuery(deps.league)),
+  validateSearch: (s: Record<string, unknown>): { league?: LeagueId; day?: string } => ({
+    ...(isLeague(s["league"]) ? { league: s["league"] } : {}),
+    ...(typeof s["day"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s["day"]) ? { day: s["day"] } : {}),
+  }),
+  loaderDeps: ({ search }) => ({ league: search.league ?? "nba", day: search.day ?? "" }),
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(trendsQuery(deps.league, deps.day || todayISO())),
   head: () => ({ meta: [{ title: "Betting trends — Edgeline" }, { name: "description", content: "Real team trends from recent results for upcoming games." }, { property: "og:title", content: "Betting trends — Edgeline" }, { property: "og:description", content: "Real team trends from recent results for upcoming games." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   errorComponent: () => <div className="p-10 text-center font-bold">Couldn't load trends.</div>,
   notFoundComponent: () => <div className="p-10 text-center font-bold">Not found.</div>,
@@ -19,12 +22,13 @@ export const Route = createFileRoute("/trends")({
 });
 
 function TrendsPage() {
-  const { league = "nba" } = Route.useSearch();
+  const { league = "nba", day = "" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data } = useSuspenseQuery(trendsQuery(league));
+  const { data } = useSuspenseQuery(trendsQuery(league, day || todayISO()));
   return (
     <>
-      <PageHeader title="Trends" right={<DataNotice live={data.live} />}><LeagueTabs value={league} onChange={(l) => navigate({ to: ".", search: { league: l } })} /></PageHeader>
+      <PageHeader title="Trends" right={<DataNotice live={data.live} />}><LeagueTabs value={league} onChange={(l) => navigate({ to: ".", search: (prev) => ({ ...prev, league: l }) })} /></PageHeader>
+      <div className="mx-auto max-w-6xl px-4 pt-3"><DayPicker value={day || todayISO()} onChange={(d) => navigate({ to: ".", search: (prev) => ({ ...prev, day: d }) })} /></div>
       {data.trends.length === 0 ? <div className="mx-auto max-w-6xl px-4"><Empty title={`No upcoming ${LEAGUES.find((l) => l.id === league)?.label} games with trends right now`} /></div> : (
         <div className="mx-auto grid max-w-6xl gap-4 px-4 py-4 md:grid-cols-2 lg:grid-cols-3">
           {data.trends.map((t) => (

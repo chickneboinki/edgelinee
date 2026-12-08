@@ -12,13 +12,14 @@ import { logQuery, propsQuery, teamTableQuery } from "@/lib/props-queries";
 const isLeague = (v: unknown): v is LeagueId => LEAGUES.some((l) => l.id === v);
 
 export const Route = createFileRoute("/props/$id")({
-  validateSearch: (s: Record<string, unknown>): { league?: LeagueId; side?: Side } => ({
+  validateSearch: (s: Record<string, unknown>): { league?: LeagueId; side?: Side; day?: string } => ({
+    ...(typeof s["day"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s["day"]) ? { day: s["day"] } : {}),
     ...(isLeague(s["league"]) ? { league: s["league"] } : {}),
     ...(s["side"] === "Over" || s["side"] === "Under" ? { side: s["side"] } : {}),
   }),
-  loaderDeps: ({ search }) => ({ league: search.league ?? "nba" }),
+  loaderDeps: ({ search }) => ({ league: search.league ?? "nba", day: search.day ?? "" }),
   loader: async ({ context, params, deps }) => {
-    const res = await context.queryClient.ensureQueryData(propsQuery(deps.league));
+    const res = await context.queryClient.ensureQueryData(propsQuery(deps.league, deps.day));
     const prop = res.props.find((p) => p.id === params.id);
     if (!prop) throw notFound();
     if (!prop.history) await context.queryClient.ensureQueryData(logQuery(prop.league, prop.player, prop.marketKey));
@@ -32,8 +33,8 @@ export const Route = createFileRoute("/props/$id")({
 
 function PropPage() {
   const { id } = Route.useParams();
-  const { league = "nba", side: initial = "Over" } = Route.useSearch();
-  const { data } = useSuspenseQuery(propsQuery(league));
+  const { league = "nba", side: initial = "Over", day = "" } = Route.useSearch();
+  const { data } = useSuspenseQuery(propsQuery(league, day));
   const p = data.props.find((x) => x.id === id);
   const { data: remoteLog } = useQuery({ ...logQuery(league, p?.player ?? "", p?.marketKey ?? ""), enabled: !!p && !p.history });
   const [n, setN] = useState<"5" | "10" | "20">("10");
@@ -53,7 +54,7 @@ function PropPage() {
   return (
     <div>
       <div className="bg-hero"><div className="mx-auto max-w-4xl px-4 py-6 text-center">
-        <Link to="/props" search={{ league }} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-card/80"><X className="size-4" /></Link>
+        <Link to="/props" search={{ league, ...(day ? { day } : {}) }} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-card/80"><X className="size-4" /></Link>
         <span className="mx-auto grid size-16 place-items-center rounded-full bg-card font-display text-xl font-black">{p.player.split(" ").map((x) => x[0]).join("").slice(0, 3)}</span>
         <h1 className="mt-3 font-display text-2xl font-extrabold md:text-3xl">{p.player} <span className="text-base text-muted-foreground">{log?.position}</span></h1>
         <p className="text-sm text-muted-foreground">{log?.team ? `${log.team} · ` : ""}{p.matchup} · {p.market}</p>

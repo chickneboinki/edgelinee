@@ -2,8 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
-import { DataNotice, HitBar, LeagueTabs, OddsButton, PageHeader, Pills, TeamBadge } from "@/components/app/ui";
-import { fmtTime, nextDays, todayISO } from "@/lib/dates";
+import { DataNotice, HitBar, LeagueTabs, OddsButton, PageHeader, TeamBadge, DayPicker } from "@/components/app/ui";
+import { fmtTime, todayISO } from "@/lib/dates";
 import { getGames } from "@/lib/odds.functions";
 import { best, LEAGUES, type Game, type LeagueId } from "@/lib/sports";
 import { coverRate, marketWinProb, overRate } from "@/lib/model";
@@ -47,7 +47,7 @@ function GamesPage() {
       </PageHeader>
       <div className="mx-auto max-w-6xl px-4">
         <div className="sticky top-0 z-30 -mx-4 space-y-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:top-14">
-          {!data.live && <Pills items={nextDays(6)} value={day} onChange={(d) => navigate({ to: ".", search: (p) => ({ ...p, day: d }) })} />}
+          <DayPicker value={day} onChange={(d) => navigate({ to: ".", search: (p) => ({ ...p, day: d }) })} />
           <label className="flex items-center gap-2 rounded-full border bg-card px-4 py-2">
             <Search className="size-4 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search teams…" className="w-full bg-transparent text-sm outline-hidden" />

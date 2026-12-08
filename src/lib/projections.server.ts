@@ -4,6 +4,7 @@ import { espn, getJson, ESPN_PATH } from "./espn.server";
 import type { LeagueId } from "./sports";
 import type { LiveProp } from "./stats.server";
 import { edgelinePrice } from "./projection-odds";
+import { boxStat, loadBoxValues } from "./live.server";
 
 type Market = { key: string; label: string; stat: string; min: number; max: number };
 const MARKETS: Record<LeagueId, Market[]> = {
@@ -116,11 +117,13 @@ async function roster(league: LeagueId, teamId: string): Promise<Athlete[]> {
   }));
 }
 
-export async function loadProjectionProps(league: LeagueId): Promise<LiveProp[]> {
-  const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const board = await espn<Board>(league, `scoreboard?dates=${day}`, 5 * 60_000);
+export async function loadProjectionProps(league: LeagueId, dayISO?: string): Promise<LiveProp[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const pick = dayISO ?? today;
+  const board = await espn<Board>(league, `scoreboard?dates=${pick.replace(/-/g, "")}`, 5 * 60_000);
   const now = Date.now();
   const events = (board?.events ?? []).filter((e) => {
+    if (pick !== today) return true;
     const t = Date.parse(e.date);
     return t > now - 6 * 3600_000 && t < now + 36 * 3600_000;
   }).slice(0, 10);
@@ -129,7 +132,8 @@ export async function loadProjectionProps(league: LeagueId): Promise<LiveProp[]>
     const home = c?.competitors?.find((x) => x.homeAway === "home")?.team;
     const away = c?.competitors?.find((x) => x.homeAway === "away")?.team;
     if (!home || !away) return [];
-    const [homeRoster, awayRoster] = await Promise.all([roster(league, home.id), roster(league, away.id)]);
+    const done = (e as { status?: { type?: { state?: string } } }).status?.type?.state === "post";
+    const [homeRoster, awayRoster, box] = await Promise.all([roster(league, home.id), roster(league, away.id), done ? loadBoxValues(league, e.id).catch(() => null) : null]);
     const players = [
       ...awayRoster.map((p) => ({ ...p, team: away.abbreviation, opp: home.abbreviation })),
       ...homeRoster.map((p) => ({ ...p, team: home.abbreviation, opp: away.abbreviation })),
@@ -147,6 +151,10 @@ export async function loadProjectionProps(league: LeagueId): Promise<LiveProp[]>
           matchup: e.shortName ?? `${away.abbreviation} @ ${home.abbreviation}`,
           commence: e.date, books: [edgelinePrice(avg, line)], projection: true, seasonAvg: avg,
           team: p.team, opp: p.opp, position: p.position,
+          ...(() => {
+            const actual = box ? boxStat(box.get(p.name), m.key) : null;
+            return actual === null ? {} : { result: { actual, outcome: actual > line ? "over" as const : actual < line ? "under" as const : "push" as const } };
+          })(),
         }];
       });
     }));
