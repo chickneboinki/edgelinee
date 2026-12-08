@@ -27,6 +27,7 @@ export const BOOKS: { key: string; name: string }[] = [
   { key: "sleeper", name: "Sleeper" },
   { key: "kalshi", name: "Kalshi" },
   { key: "polymarket", name: "Polymarket" },
+  { key: "sample", name: "Sample" },
 ];
 
 export const bookName = (key: string) => BOOKS.find((b) => b.key === key)?.name ?? key;

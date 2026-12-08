@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { loadInjuries, loadPlayerLog, loadTeamTable, loadProps, loadTeamForm, loadTrends } from "./stats.server";
+import { loadGameLive } from "./live.server";
 
 const leagueSchema = z.enum(["nba", "nfl", "ncaaf", "ncaab", "nhl", "mlb", "soccer"]);
 
@@ -23,6 +24,10 @@ export const getTeamForm = createServerFn({ method: "GET" })
 export const getTrends = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ league: leagueSchema, day: z.string() }).parse(d))
   .handler(async ({ data }) => loadTrends(data.league, data.day));
+
+export const getGameLive = createServerFn({ method: "GET" })
+  .inputValidator((d) => z.object({ league: leagueSchema, id: z.string().min(1).max(50) }).parse(d))
+  .handler(async ({ data }) => loadGameLive(data.league, data.id));
 
 export const getTeamTable = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ league: leagueSchema }).parse(d))

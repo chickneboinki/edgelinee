@@ -34,5 +34,5 @@ use the editor.
 - Betting math lives in pure `src/lib/odds-math.ts` / `src/lib/ev.ts` with tests in `src/test/` — keep EV logic out of components.
 - Sample data must be seeded (`seeded()` in `src/lib/sports.ts`), never Math.random, so SSR and client render the same.
 - Picks are stored in the browser (`src/lib/picks.ts`) until accounts exist.
-- Player props come from The Odds API per-event endpoint (NBA only, ~4 credits per game, cached 5 min); stats, game logs, team form and injuries come from ESPN's free public site API via `src/lib/stats.server.ts` — no key, unofficial, so every caller must handle null/empty.
+- NBA sportsbook props come from The Odds API per-event endpoint (~4 credits per game, cached 5 min). All leagues fall back to roster/season-average projections from `src/lib/projections.server.ts`, then seeded samples; projections never use invented sportsbook prices. ESPN access is centralized in `src/lib/espn.server.ts`; live box stats are in `src/lib/live.server.ts`. Stats, game logs, team form and injuries use ESPN's free public site API — no key, unofficial, so every caller must handle null/empty.
 - `/props` list lives in `props.index.tsx` so `/props/$id` renders as its own page (a parent `props.tsx` without `<Outlet />` swallowed it).

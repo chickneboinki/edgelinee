@@ -6,7 +6,7 @@ import { DataNotice, OddsButton, Pills, TeamBadge } from "@/components/app/ui";
 import { fmtDay, fmtTime } from "@/lib/dates";
 import { getGame } from "@/lib/odds.functions";
 import { bookName, LEAGUES, type LeagueId } from "@/lib/sports";
-import { getInjuries, getTeamForm } from "@/lib/stats.functions";
+import { getGameLive, getInjuries, getTeamForm } from "@/lib/stats.functions";
 
 const q = (league: LeagueId, id: string) => {
   const day = id.split("-").slice(1, 4).join("-");
@@ -49,7 +49,8 @@ function GamePage() {
           <div className="flex justify-between"><Link to="/" search={{ league }} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-card/80"><X className="size-4" /></Link><DataNotice live={data.live} /></div>
           <div className="mt-2 flex justify-center gap-2"><TeamBadge abbr={g.away.abbr} /><TeamBadge abbr={g.home.abbr} /></div>
           <h1 className="mt-3 font-display text-2xl font-extrabold md:text-3xl">{g.away.name} vs {g.home.name}</h1>
-          <p className="text-sm text-muted-foreground">{fmtDay(g.commence)} · {fmtTime(g.commence)}</p>
+          {g.status && g.status.state !== "pre" && <p className="mt-3 font-display text-3xl font-black">{g.away.abbr} {g.status.awayScore ?? "–"} <span className="text-muted-foreground">·</span> {g.status.homeScore ?? "–"} {g.home.abbr}</p>}
+          <p className="text-sm text-muted-foreground">{g.status && g.status.state !== "pre" ? `${g.status.detail} · ` : ""}{fmtDay(g.commence)} · {fmtTime(g.commence)}</p>
         </div>
       </div>
       <div className="mx-auto grid max-w-4xl gap-6 px-4 py-6 md:grid-cols-[1fr_320px]">
@@ -72,6 +73,7 @@ function GamePage() {
               </tbody>
             </table>
           </div>
+          {g.status && g.status.state !== "pre" && <LivePlayerStats league={league} id={g.espnId ?? g.id} state={g.status.state} />}
           <h2 className="mt-6 mb-2 font-display text-lg font-bold">Insights</h2>
           <div className="space-y-2">
             {form.length > 0 ? <>
@@ -101,5 +103,35 @@ function GamePage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+function LivePlayerStats({ league, id, state }: { league: LeagueId; id: string; state: "in" | "post" }) {
+  const { data, isPending } = useQuery({
+    queryKey: ["live-box", league, id],
+    queryFn: () => getGameLive({ data: { league, id } }),
+    refetchInterval: state === "in" ? 30_000 : false,
+    staleTime: state === "in" ? 20_000 : 10 * 60_000,
+  });
+  return (
+    <section className="mt-6">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-bold">{state === "in" ? "Live player stats" : "Player stats"}</h2>
+        {state === "in" && <span className="inline-flex items-center gap-1.5 text-xs font-bold text-success"><span className="size-2 animate-pulse rounded-full bg-success" />Updating</span>}
+      </div>
+      {isPending ? <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Loading the box score…</p> : !data?.players.length ? <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Player stats will appear as the box score becomes available.</p> : (
+        <ul className="divide-y rounded-2xl border bg-card shadow-card">
+          {data.players.map((p, i) => (
+            <li key={`${p.id}-${i}`} className="p-3">
+              <div className="flex items-center justify-between gap-3"><p className="truncate text-sm font-extrabold">{p.name}</p><p className="shrink-0 text-xs font-bold text-muted-foreground">{p.team} · {p.position}</p></div>
+              <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+                {p.stats.map((s, j) => <div key={`${s.label}-${j}`} className="rounded-lg bg-muted px-1 py-1.5"><p className="text-[10px] font-bold text-muted-foreground">{s.label}</p><p className="text-sm font-extrabold tabular-nums">{s.value}</p></div>)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">Score and player box stats from ESPN.</p>
+    </section>
   );
 }

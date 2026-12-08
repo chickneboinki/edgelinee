@@ -1,4 +1,4 @@
-import { espn } from "./stats.server";
+import { espn } from "./espn.server";
 import { LEAGUES, sampleGames, type BookLine, type Game, type GamesResult, type LeagueId } from "./sports";
 
 type OddsApiEvent = {
@@ -40,7 +40,7 @@ function mapEvent(league: LeagueId, e: OddsApiEvent): Game {
   };
 }
 
-type EspnBoard = { events?: { id: string; date: string; competitions?: { competitors?: { homeAway: string; team: { displayName: string; abbreviation: string }; records?: { summary: string }[] }[]; odds?: { provider?: { name?: string }; spread?: number; overUnder?: number; homeTeamOdds?: { moneyLine?: number; spreadOdds?: number }; awayTeamOdds?: { moneyLine?: number; spreadOdds?: number }; overOdds?: number; underOdds?: number }[] }[] }[] };
+type EspnBoard = { events?: { id: string; date: string; status?: { period?: number; displayClock?: string; type?: { state?: string; detail?: string; shortDetail?: string } }; competitions?: { competitors?: { homeAway: string; team: { displayName: string; abbreviation: string }; score?: string; records?: { summary: string }[] }[]; odds?: { provider?: { name?: string }; spread?: number; overUnder?: number; homeTeamOdds?: { moneyLine?: number; spreadOdds?: number }; awayTeamOdds?: { moneyLine?: number; spreadOdds?: number }; overOdds?: number; underOdds?: number }[] }[] }[] };
 
 /** Backup when The Odds API is down/out of credits: real schedule + ESPN's posted (DraftKings) lines. */
 async function espnGames(league: LeagueId, day: string): Promise<Game[] | null> {
@@ -57,10 +57,20 @@ async function espnGames(league: LeagueId, day: string): Promise<Game[] | null> 
     if (o?.spread != null) line.spread = { home: { point: o.spread, price: o.homeTeamOdds?.spreadOdds ?? -110 }, away: { point: -o.spread, price: o.awayTeamOdds?.spreadOdds ?? -110 } };
     if (o?.overUnder != null) line.total = { over: { point: o.overUnder, price: o.overOdds ?? -110 }, under: { point: o.overUnder, price: o.underOdds ?? -110 } };
     const stats = sampleGames(league, day)[0]?.stats ?? { homeL10: 50, awayL10: 50, h2hHome: 50, overL10: 50 };
+    const state = e.status?.type?.state;
+    const homeScore = Number(h.score), awayScore = Number(a.score);
     const game: Game = {
-      id: `espn-${e.id}`, league, commence: e.date, lines: line.ml || line.spread || line.total ? [line] : [], betPctHome: 50, stats,
+      id: `espn-${e.id}`, espnId: e.id, league, commence: e.date, lines: line.ml || line.spread || line.total ? [line] : [], betPctHome: 50, stats,
       home: { name: h.team.displayName, abbr: h.team.abbreviation, record: h.records?.[0]?.summary ?? "" },
       away: { name: a.team.displayName, abbr: a.team.abbreviation, record: a.records?.[0]?.summary ?? "" },
+      status: {
+        state: state === "in" || state === "post" ? state : "pre",
+        detail: e.status?.type?.detail ?? e.status?.type?.shortDetail ?? "Scheduled",
+        ...(e.status?.period !== undefined ? { period: e.status.period } : {}),
+        ...(e.status?.displayClock ? { clock: e.status.displayClock } : {}),
+        ...(h.score !== undefined && Number.isFinite(homeScore) ? { homeScore } : {}),
+        ...(a.score !== undefined && Number.isFinite(awayScore) ? { awayScore } : {}),
+      },
     };
     return [game];
   });
@@ -85,7 +95,23 @@ export async function loadGames(league: LeagueId, day: string): Promise<GamesRes
       return fallback(league, day, "Live odds are unavailable right now — showing sample lines.");
     }
     const events = (await res.json()) as OddsApiEvent[];
-    return { games: events.map((e) => mapEvent(league, e)), live: true };
+    const games = events.map((e) => mapEvent(league, e));
+    const board = await espnGames(league, day).catch(() => null);
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return {
+      games: games.map((g) => {
+        const live = board?.find((b) => norm(b.home.name) === norm(g.home.name) && norm(b.away.name) === norm(g.away.name));
+        if (!live) return g;
+        return {
+          ...g,
+          ...(live.espnId ? { espnId: live.espnId } : {}),
+          ...(live.status ? { status: live.status } : {}),
+          home: { ...g.home, abbr: live.home.abbr, record: live.home.record },
+          away: { ...g.away, abbr: live.away.abbr, record: live.away.record },
+        };
+      }),
+      live: true,
+    };
   } catch (err) {
     console.error("Odds API fetch failed", err);
     return fallback(league, day, "Live odds are unavailable right now — showing sample lines.");

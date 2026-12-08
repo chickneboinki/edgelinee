@@ -21,7 +21,7 @@ export const Route = createFileRoute("/props/$id")({
     const res = await context.queryClient.ensureQueryData(propsQuery(deps.league));
     const prop = res.props.find((p) => p.id === params.id);
     if (!prop) throw notFound();
-    await context.queryClient.ensureQueryData(logQuery(prop.league, prop.player, prop.marketKey));
+    if (!prop.history) await context.queryClient.ensureQueryData(logQuery(prop.league, prop.player, prop.marketKey));
     return { title: `${prop.player} ${prop.market}` };
   },
   head: ({ loaderData }) => ({ meta: [{ title: loaderData ? `${loaderData.title} — Edgeline` : "Player prop — Edgeline" }, { name: "description", content: "Real game log, hit rates and every book's price for this player prop." }, { property: "og:title", content: "Player prop — Edgeline" }, { property: "og:description", content: "Real game log, hit rates and every book's price for this player prop." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -35,11 +35,12 @@ function PropPage() {
   const { league = "nba", side: initial = "Over" } = Route.useSearch();
   const { data } = useSuspenseQuery(propsQuery(league));
   const p = data.props.find((x) => x.id === id);
-  const { data: log } = useSuspenseQuery(logQuery(league, p?.player ?? "", p?.marketKey ?? ""));
+  const { data: remoteLog } = useQuery({ ...logQuery(league, p?.player ?? "", p?.marketKey ?? ""), enabled: !!p && !p.history });
   const [n, setN] = useState<"5" | "10" | "20">("10");
   const [side, setSide] = useState<Side>(initial);
   const { data: table = [] } = useQuery(teamTableQuery(league));
   if (!p) return null;
+  const log = p.history ? { team: p.team ?? "", position: p.position ?? "", games: p.history } : remoteLog;
   const ins = insight(p, side, log, table);
   const quote = side === "Over" ? p.over : p.under;
   const all = log?.games ?? [];
@@ -59,10 +60,10 @@ function PropPage() {
       </div></div>
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-6">
         <Pills items={[{ id: "Over", label: `Over ${p.line}` }, { id: "Under", label: `Under ${p.line}` }]} value={side} onChange={setSide} />
-        {quote && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-ink p-4 text-ink-foreground">
+        {quote ? <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-ink p-4 text-ink-foreground">
           <div><p className="font-display text-xl font-extrabold">{p.market} {side} {p.line}</p><p className="text-sm opacity-70">Best price at {bookName(quote.book)}</p></div>
           <OddsButton id={`prop-${p.id}-${side}`} label={`${p.player} ${side} ${p.line} ${p.market}`} detail={p.matchup} price={quote.price} book={quote.book} className="text-foreground" />
-        </div>}
+        </div> : p.projection && <div className="rounded-2xl border bg-card p-4"><p className="font-display text-xl font-extrabold">{p.market} projection: {p.line}</p><p className="mt-1 text-sm text-muted-foreground">Based on {p.seasonAvg === undefined ? "sample data" : `a season average of ${p.seasonAvg.toFixed(1)}`}. Not a sportsbook price.</p></div>}
         <div className="grid grid-cols-4 gap-2 text-center">
           {([["L5", rate(5)], ["L10", rate(10)], ["L20", rate(20)], ["All", rate()]] as const).map(([k, v]) => (
             <div key={k} className="rounded-xl border bg-card p-2"><p className="text-xs font-bold text-muted-foreground">{k}</p><p className={`font-display text-lg font-extrabold ${(v ?? 0) >= 60 ? "text-success" : ""}`}>{v === null ? "—" : `${v}%`}</p></div>
@@ -93,13 +94,13 @@ function PropPage() {
             <div className="mt-1 flex gap-1">{games.map((g, i) => <div key={i} className="flex-1 text-center text-[10px] text-muted-foreground">{g.date.slice(5, 10).replace("-", "/")}<br />{g.opp}</div>)}</div>
           </>}
         </section>
-        <section className="rounded-2xl border bg-card shadow-card">
-          <h2 className="p-4 pb-2 font-display text-lg font-bold">Every book</h2>
+        {p.books.length > 0 && <section className="rounded-2xl border bg-card shadow-card">
+          <h2 className="p-4 pb-2 font-display text-lg font-bold">{p.projection ? "Sample prices" : "Every book"}</h2>
           <ul className="divide-y text-sm">{p.books.map((b) => <li key={b.book} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-4 py-2"><span className="font-bold">{bookName(b.book)}</span>
             {b.over !== undefined ? <OddsButton id={`prop-${p.id}-Over-${b.book}`} label={`${p.player} Over ${p.line} ${p.market}`} detail={p.matchup} price={b.over} book={b.book} /> : <span />}
             {b.under !== undefined ? <OddsButton id={`prop-${p.id}-Under-${b.book}`} label={`${p.player} Under ${p.line} ${p.market}`} detail={p.matchup} price={b.under} book={b.book} /> : <span />}</li>)}</ul>
-        </section>
-        <p className="text-xs text-muted-foreground">Game logs from ESPN. Lines from The Odds API.</p>
+        </section>}
+        <p className="text-xs text-muted-foreground">{p.projection ? "Projection and sample lines are not sportsbook prices. Game logs and season averages come from ESPN." : "Game logs from ESPN. Lines from The Odds API."}</p>
       </div>
     </div>
   );

@@ -79,7 +79,10 @@ function GameCard({ g }: { g: Game }) {
     <article className="overflow-hidden rounded-2xl border bg-card shadow-card">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 p-4">
         <div className="flex min-w-0 items-center gap-2"><TeamBadge abbr={g.away.abbr} /><div className="min-w-0"><p className="truncate font-extrabold">{g.away.name}</p><p className="text-xs text-muted-foreground">{g.away.record}</p></div></div>
-        <div className="text-center"><p className="font-extrabold">{fmtTime(g.commence)}</p><p className="text-xs text-muted-foreground">{g.lines.length} books</p></div>
+        <div className="text-center">
+          <p className="font-extrabold">{g.status && g.status.state !== "pre" ? `${g.status.awayScore ?? "–"} - ${g.status.homeScore ?? "–"}` : fmtTime(g.commence)}</p>
+          <p className="text-xs text-muted-foreground">{g.status && g.status.state !== "pre" ? g.status.detail : `${g.lines.length} books`}</p>
+        </div>
         <div className="flex min-w-0 items-center justify-end gap-2 text-right"><div className="min-w-0"><p className="truncate font-extrabold">{g.home.name}</p><p className="text-xs text-muted-foreground">{g.home.record}</p></div><TeamBadge abbr={g.home.abbr} /></div>
       </div>
       {win && (

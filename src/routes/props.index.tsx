@@ -48,19 +48,22 @@ function PropsPage() {
   const [books, setBooks] = useState<string[]>([]);
   const allMarkets = [...new Set(data.props.map((p) => p.market))];
   const allBooks = [...new Set(data.props.flatMap((p) => p.books.map((b) => b.book)))];
-  const logs = useQueries({ queries: data.props.map((p) => logQuery(p.league, p.player, p.marketKey)) });
-  const rows = data.props.map((p, i) => ({ p, loading: logs[i]?.isPending ?? false, i: insight(p, side, logs[i]?.data, table, books) }));
+  const logs = useQueries({ queries: data.props.map((p) => ({ ...logQuery(p.league, p.player, p.marketKey), enabled: !p.history })) });
+  const rows = data.props.map((p, i) => {
+    const log = p.history ? { team: p.team ?? "", position: p.position ?? "", games: p.history } : logs[i]?.data;
+    return { p, loading: !p.history && (logs[i]?.isPending ?? false), i: insight(p, side, log, table, books) };
+  });
   const hitOf = (r: (typeof rows)[number]) => r.i.rates[rangeKey[range]];
   const list = rows
     .filter(({ p }) => `${p.player} ${p.market}`.toLowerCase().includes(q.toLowerCase()))
-    .filter(({ p, i }) => i.quote && (!plusOnly || i.quote.price > 0) && (markets.length === 0 || markets.includes(p.market)))
+    .filter(({ p, i }) => (p.projection || i.quote) && (!plusOnly || (i.quote?.price ?? -Infinity) > 0) && (markets.length === 0 || markets.includes(p.market)))
     .filter((r) => (!hotOnly || r.i.heat === "hot") && (!favOnly || r.i.grade === "favorable") && (!plusEv || (r.i.model?.ev ?? -1) > 0) && (minHit === "0" || (hitOf(r) ?? 0) >= Number(minHit)))
     .sort((a, b) => sort === "score" ? (b.i.model?.score ?? -1) - (a.i.model?.score ?? -1)
       : sort === "hit" ? (hitOf(b) ?? -1) - (hitOf(a) ?? -1)
       : sort === "odds" ? (b.i.quote?.price ?? -9999) - (a.i.quote?.price ?? -9999)
       : a.p.commence.localeCompare(b.p.commence));
   const active = [plusOnly, hotOnly, favOnly, plusEv, minHit !== "0"].filter(Boolean).length + markets.length + books.length;
-  const loadingCount = logs.filter((l) => l.isPending).length;
+  const loadingCount = logs.filter((l, i) => !data.props[i]?.history && l.isPending).length;
   const reset = () => { setPlusOnly(false); setHotOnly(false); setFavOnly(false); setPlusEv(false); setMinHit("0"); setMarkets([]); setBooks([]); };
   const leagueLabel = LEAGUES.find((l) => l.id === league)?.label;
   const chip = (on: boolean) => `rounded-full border px-3 py-1 text-sm font-bold ${on ? "border-primary bg-primary text-primary-foreground" : ""}`;
@@ -83,11 +86,10 @@ function PropsPage() {
           </div>
         </div>
         {loadingCount > 0 && <p className="pt-3 text-xs font-bold text-muted-foreground">Crunching game logs… {data.props.length - loadingCount}/{data.props.length}</p>}
-        {league !== "nba" ? <Empty title={`Live player props are available for NBA right now — ${leagueLabel} is coming soon`} />
-          : list.length === 0 ? <Empty title={`There are currently no active player props for ${leagueLabel} matching your filters`} /> : (
+        {list.length === 0 ? <Empty title={`There are currently no active player props for ${leagueLabel} matching your filters`} /> : (
           <div className="grid gap-3 py-4 md:grid-cols-2 lg:grid-cols-3">{list.map(({ p, i, loading }) => <PropCard key={p.id} p={p} side={side} range={range} i={i} loading={loading} />)}</div>
         )}
-        <p className="pb-6 text-xs text-muted-foreground">Lines from The Odds API. Hit rates, streaks and defense ranks from real games (ESPN). Edgeline score blends recent hit rate with the books' no-vig price, adjusted for matchup.</p>
+        <p className="pb-6 text-xs text-muted-foreground">{data.live ? "Lines from The Odds API. Hit rates, streaks and defense ranks from real games (ESPN). Edgeline score blends recent hit rate with the books' no-vig price, adjusted for matchup." : "Season-average projections use current ESPN rosters and stats; sample lines are clearly labeled and are not sportsbook prices."}</p>
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="overflow-y-auto">
@@ -111,7 +113,7 @@ function PropsPage() {
 
 function PropCard({ p, side, range, i, loading }: { p: LiveProp; side: Side; range: Range; i: Insight; loading: boolean }) {
   const quote = i.quote;
-  if (!quote) return null;
+  if (!quote && !p.projection) return null;
   const pct = i.rates[rangeKey[range]];
   const ev = i.model?.ev;
   return (
@@ -119,7 +121,7 @@ function PropCard({ p, side, range, i, loading }: { p: LiveProp; side: Side; ran
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
         <span className="grid size-11 place-items-center rounded-full bg-hero font-display font-black">{p.player.split(" ").map((x) => x[0]).join("").slice(0, 3)}</span>
         <div className="min-w-0"><p className="truncate font-extrabold">{p.player} – {p.market}</p><p className="text-sm text-muted-foreground">{side} {p.line} · {p.matchup}</p></div>
-        <OddsButton id={`prop-${p.id}-${side}`} label={`${p.player} ${side} ${p.line} ${p.market}`} detail={p.matchup} price={quote.price} book={quote.book} />
+        {quote ? <OddsButton id={`prop-${p.id}-${side}`} label={`${p.player} ${side} ${p.line} ${p.market}`} detail={p.matchup} price={quote.price} book={quote.book} /> : <span className="rounded-md border px-2 py-1 text-xs font-extrabold text-muted-foreground">Projection</span>}
       </div>
       <div className="mt-2"><InsightBadges i={i} /></div>
       <div className="mt-2 grid grid-cols-4 gap-1 border-t pt-2 text-center text-[11px] font-bold text-muted-foreground">
@@ -128,7 +130,7 @@ function PropCard({ p, side, range, i, loading }: { p: LiveProp; side: Side; ran
         <span>Score {i.model ? <span className={i.model.score >= 60 ? "text-success" : "text-foreground"}>{i.model.score}</span> : "—"}</span>
         <span>EV {ev === null || ev === undefined ? "—" : <span className={ev > 0 ? "text-success" : "text-foreground"}>{ev > 0 ? "+" : ""}{(ev * 100).toFixed(1)}%</span>}</span>
       </div>
-      <p className="sr-only">Best price {formatAmerican(quote.price)} at {bookName(quote.book)}</p>
+      {quote && <p className="sr-only">Best price {formatAmerican(quote.price)} at {bookName(quote.book)}</p>}
     </Link>
   );
 }
