@@ -27,7 +27,7 @@ export const BOOKS: { key: string; name: string }[] = [
   { key: "sleeper", name: "Sleeper" },
   { key: "kalshi", name: "Kalshi" },
   { key: "polymarket", name: "Polymarket" },
-  { key: "sample", name: "Sample" },
+  { key: "sample", name: "Edgeline" }, { key: "edgeline", name: "Edgeline" },
 ];
 
 export const bookName = (key: string) => BOOKS.find((b) => b.key === key)?.name ?? key;
@@ -187,9 +187,23 @@ const PLAYERS: { name: string; team: string; opp: string; pos: string; league: L
   { name: "Bukayo Saka", team: "ARS", opp: "MCI", pos: "RW", league: "soccer", markets: [["Shots on Target", 1.5], ["Shots", 2.5]] },
 ];
 
+const FIRST = ["Jalen", "Marcus", "Tyler", "Darius", "Andre", "Caleb", "Isaiah", "Mason", "Elijah", "Xavier", "Jordan", "Cole", "Devin", "Malik", "Owen", "Rafael", "Luca", "Theo", "Niko", "Brandon"];
+const LAST = ["Hayes", "Brooks", "Carter", "Vaughn", "Mercer", "Okafor", "Lindqvist", "Ramos", "Whitfield", "Sutton", "Delgado", "Pryor", "Kessler", "Moreau", "Banks", "Ashford", "Novak", "Reyes", "Holloway", "Grant"];
+/** ~160 seeded fictional players per league so every tab has a deep, pickable board. */
+function generatedPlayers(league: LeagueId) {
+  const base = PLAYERS.filter((x) => x.league === league);
+  if (!base.length) return [];
+  return Array.from({ length: 160 }, (_, i) => {
+    const t = base[i % base.length]!;
+    const r = seeded(`${league}-gen-${i}`);
+    const name = `${FIRST[i % FIRST.length]} ${LAST[(Math.floor(i / FIRST.length) + i) % LAST.length]}`;
+    return { ...t, name, markets: t.markets.map(([m, l]) => [m, Math.max(0.5, Math.round(l * (0.5 + r()) * 2) / 2)] as typeof t.markets[number]) };
+  });
+}
+
 export function sampleProps(league: LeagueId, day: string): PlayerProp[] {
   const out: PlayerProp[] = [];
-  for (const p of PLAYERS.filter((x) => x.league === league)) {
+  for (const p of [...PLAYERS.filter((x) => x.league === league), ...generatedPlayers(league)]) {
     for (const [market, line] of p.markets) {
       const r = seeded(p.name + market + day);
       const side: "Over" | "Under" = r() > 0.5 ? "Over" : "Under";

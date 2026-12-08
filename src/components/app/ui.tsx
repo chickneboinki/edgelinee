@@ -85,7 +85,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export function DataNotice({ live, error }: { live: boolean; error?: string | undefined }) {
   if (live) return <span className="inline-flex items-center gap-1.5 rounded-full bg-card/80 px-3 py-1 text-xs font-bold"><span className="size-2 animate-pulse rounded-full bg-success" />Live odds</span>;
-  return <span className="rounded-full bg-card/80 px-3 py-1 text-xs font-bold text-muted-foreground" title={error}>Sample lines</span>;
+  return <span className="rounded-full bg-card/80 px-3 py-1 text-xs font-bold text-muted-foreground" title={error}>Live projections</span>;
 }
 
 export function TeamBadge({ abbr }: { abbr: string }) {

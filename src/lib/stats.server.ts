@@ -163,8 +163,8 @@ export async function loadProps(league: LeagueId): Promise<{ props: LiveProp[]; 
     if (live.props.length) return live;
   }
   const projected = await loadProjectionProps(league).catch(() => []);
-  if (projected.length) return { props: projected, live: false, error: "Season-average projections — not sportsbook prices." };
-  return { props: sampleLiveProps(league), live: false, error: "Showing sample player props." };
+  if (projected.length) return { props: projected, live: false, error: "Edgeline projection odds — our model, not sportsbook prices." };
+  return { props: sampleLiveProps(league), live: false, error: "Edgeline projection odds." };
 }
 
 // ---------- player game log ----------

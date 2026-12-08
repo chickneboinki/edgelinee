@@ -95,12 +95,12 @@ function PropPage() {
           </>}
         </section>
         {p.books.length > 0 && <section className="rounded-2xl border bg-card shadow-card">
-          <h2 className="p-4 pb-2 font-display text-lg font-bold">{p.projection ? "Sample prices" : "Every book"}</h2>
+          <h2 className="p-4 pb-2 font-display text-lg font-bold">{p.projection ? "Edgeline odds" : "Every book"}</h2>
           <ul className="divide-y text-sm">{p.books.map((b) => <li key={b.book} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-4 py-2"><span className="font-bold">{bookName(b.book)}</span>
             {b.over !== undefined ? <OddsButton id={`prop-${p.id}-Over-${b.book}`} label={`${p.player} Over ${p.line} ${p.market}`} detail={p.matchup} price={b.over} book={b.book} /> : <span />}
             {b.under !== undefined ? <OddsButton id={`prop-${p.id}-Under-${b.book}`} label={`${p.player} Under ${p.line} ${p.market}`} detail={p.matchup} price={b.under} book={b.book} /> : <span />}</li>)}</ul>
         </section>}
-        <p className="text-xs text-muted-foreground">{p.projection ? "Projection and sample lines are not sportsbook prices. Game logs and season averages come from ESPN." : "Game logs from ESPN. Lines from The Odds API."}</p>
+        <p className="text-xs text-muted-foreground">{p.projection ? "Edgeline odds come from our own projection model, not a sportsbook. Game logs and season averages come from ESPN." : "Game logs from ESPN. Lines from The Odds API."}</p>
       </div>
     </div>
   );

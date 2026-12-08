@@ -3,6 +3,7 @@
 import { espn, getJson, ESPN_PATH } from "./espn.server";
 import type { LeagueId } from "./sports";
 import type { LiveProp } from "./stats.server";
+import { edgelinePrice } from "./projection-odds";
 
 type Market = { key: string; label: string; stat: string; min: number; max: number };
 const MARKETS: Record<LeagueId, Market[]> = {
@@ -108,7 +109,7 @@ async function seasonAverages(league: LeagueId, id: string): Promise<Record<stri
 
 async function roster(league: LeagueId, teamId: string): Promise<Athlete[]> {
   const d = await espn<Roster>(league, `teams/${teamId}/roster`, 60 * 60_000);
-  return (d?.athletes ?? []).filter((a) => a.id && a.displayName).slice(0, 5).map((a) => ({
+  return (d?.athletes ?? []).filter((a) => a.id && a.displayName).slice(0, 12).map((a) => ({
     id: String(a.id),
     name: a.displayName,
     position: a.position?.abbreviation ?? a.position?.displayName ?? "",
@@ -122,7 +123,7 @@ export async function loadProjectionProps(league: LeagueId): Promise<LiveProp[]>
   const events = (board?.events ?? []).filter((e) => {
     const t = Date.parse(e.date);
     return t > now - 6 * 3600_000 && t < now + 36 * 3600_000;
-  }).slice(0, 3);
+  }).slice(0, 10);
   const props = await Promise.all(events.map(async (e) => {
     const c = e.competitions?.[0];
     const home = c?.competitors?.find((x) => x.homeAway === "home")?.team;
@@ -144,7 +145,7 @@ export async function loadProjectionProps(league: LeagueId): Promise<LiveProp[]>
           id, league, home: home.displayName, away: away.displayName,
           player: p.name, market: m.label, marketKey: m.key, line,
           matchup: e.shortName ?? `${away.abbreviation} @ ${home.abbreviation}`,
-          commence: e.date, books: [], projection: true, seasonAvg: avg,
+          commence: e.date, books: [edgelinePrice(avg, line)], projection: true, seasonAvg: avg,
           team: p.team, opp: p.opp, position: p.position,
         }];
       });
