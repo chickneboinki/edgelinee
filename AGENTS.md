@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Odds come from The Odds API via `src/lib/odds.server.ts` (secret `ODDS_API_KEY`); without a key or on error it falls back to seeded sample data so pages never break.
+- Betting math lives in pure `src/lib/odds-math.ts` / `src/lib/ev.ts` with tests in `src/test/` — keep EV logic out of components.
+- Sample data must be seeded (`seeded()` in `src/lib/sports.ts`), never Math.random, so SSR and client render the same.
+- Picks are stored in the browser (`src/lib/picks.ts`) until accounts exist.
+- Player props come from The Odds API per-event endpoint (NBA only, ~4 credits per game, cached 5 min); stats, game logs, team form and injuries come from ESPN's free public site API via `src/lib/stats.server.ts` — no key, unofficial, so every caller must handle null/empty.
+- `/props` list lives in `props.index.tsx` so `/props/$id` renders as its own page (a parent `props.tsx` without `<Outlet />` swallowed it).
