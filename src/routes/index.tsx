@@ -54,7 +54,7 @@ function GamesPage() {
           </label>
         </div>
         {games.length === 0 ? (
-          <p className="py-20 text-center font-bold text-muted-foreground">No games on this day.</p>
+          <p className="py-20 text-center font-bold text-muted-foreground">No games for {LEAGUES.find((l) => l.id === league)?.name ?? "this sport"} on this day.</p>
         ) : (
           <div className="grid gap-4 py-4 lg:grid-cols-2">{games.map((g) => <GameCard key={g.id} g={g} />)}</div>
         )}

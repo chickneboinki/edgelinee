@@ -45,7 +45,8 @@ type EspnBoard = { events?: { id: string; date: string; status?: { period?: numb
 /** Backup when The Odds API is down/out of credits: real schedule + ESPN's posted (DraftKings) lines. */
 async function espnGames(league: LeagueId, day: string): Promise<Game[] | null> {
   const board = await espn<EspnBoard>(league, `scoreboard?dates=${day.replace(/-/g, "")}`, 5 * 60_000);
-  if (!board?.events?.length) return null;
+  if (!board) return null;
+  if (!board.events?.length) return [];
   return board.events.flatMap((e) => {
     const c = e.competitions?.[0];
     const h = c?.competitors?.find((x) => x.homeAway === "home"), a = c?.competitors?.find((x) => x.homeAway === "away");
