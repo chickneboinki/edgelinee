@@ -19,8 +19,8 @@ export function ParlayChat() {
   const [stake, setStake] = useState(10);
   const [chat, setChat] = useState<{ ask: string; res: ParlayResult }[]>([]);
   const fn = useServerFn(makeParlay);
-  const m = useMutation({ mutationFn: fn, onSuccess: (res, v) => setChat((c) => [...c, { ask: v.data.ask, res }]) });
-  const send = (text: string) => { const t = text.trim(); if (!t || m.isPending || leagues.length === 0) return; setAsk(""); m.mutate({ data: { leagues, day, ask: t, stake } }); };
+  const m = useMutation({ mutationFn: (v: { ask: string; leagues: LeagueId[]; day: string; stake: number }) => fn({ data: v }), onSuccess: (res, v) => setChat((c) => [...c, { ask: v.ask, res }]) });
+  const send = (text: string) => { const t = text.trim(); if (!t || m.isPending || leagues.length === 0) return; setAsk(""); m.mutate({ leagues, day, ask: t, stake }); };
   const toggle = (l: LeagueId) => setLeagues((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]));
   const chip = (on: boolean) => `shrink-0 rounded-full border px-3 py-1 text-xs font-bold ${on ? "border-primary bg-primary text-primary-foreground" : ""}`;
   return (
