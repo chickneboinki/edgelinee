@@ -1,4 +1,5 @@
 import { espn } from "./espn.server";
+import { fanduelGames } from "./fanduel.server";
 import { LEAGUES, sampleGames, type BookLine, type Game, type GamesResult, type LeagueId } from "./sports";
 
 type OddsApiEvent = {
@@ -87,6 +88,15 @@ export async function loadGames(league: LeagueId, day: string): Promise<GamesRes
   const key = process.env["ODDS_API_KEY"];
   const meta = LEAGUES.find((l) => l.id === league);
   if (!meta) return { games: sampleGames(league, day), live: false };
+  const fdGames = await fanduelGames(league, day).catch(() => null);
+  if (fdGames?.length) {
+    const board = await espnGames(league, day).catch(() => null);
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return { live: true, games: fdGames.map((g) => {
+      const b = board?.find((x) => norm(x.home.name) === norm(g.home.name) || norm(x.away.name) === norm(g.away.name));
+      return b ? { ...g, ...(b.espnId ? { espnId: b.espnId } : {}), ...(b.status ? { status: b.status } : {}), home: { ...g.home, abbr: b.home.abbr, record: b.home.record }, away: { ...g.away, abbr: b.away.abbr, record: b.away.record } } : g;
+    }) };
+  }
   if (!key) return fallback(league, day, "Showing sample lines.");
   try {
     const url = `https://api.the-odds-api.com/v4/sports/${meta.oddsKey}/odds?regions=us,us2&markets=h2h,spreads,totals&oddsFormat=american&apiKey=${key}`;

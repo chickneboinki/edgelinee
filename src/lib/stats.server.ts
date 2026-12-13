@@ -160,6 +160,9 @@ export function sampleLiveProps(league: LeagueId): LiveProp[] {
 
 export async function loadProps(league: LeagueId, day?: string): Promise<{ props: LiveProp[]; live: boolean; error?: string }> {
   const isToday = !day || day === new Date().toISOString().slice(0, 10);
+  const { fanduelProps } = await import("./fanduel.server");
+  const fd = await fanduelProps(league, day || new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })).catch(() => []);
+  if (fd.length) return { props: fd, live: true };
   if (isToday && league === "nba" && process.env["ODDS_API_KEY"]) {
     const live = await loadBookProps(league);
     if (live.props.length) return live;
