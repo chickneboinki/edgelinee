@@ -12,6 +12,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { Flame, Goal, Sparkles, Crown, Ticket, User } from "lucide-react";
 
+import { ParlayChat } from "@/components/app/parlay-chat";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -134,6 +135,7 @@ function RootComponent() {
         <Outlet />
       </div>
       <BottomNav />
+      <ParlayChat />
     </QueryClientProvider>
   );
 }

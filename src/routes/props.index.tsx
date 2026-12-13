@@ -54,7 +54,7 @@ function PropsPage() {
   const allMarkets = [...new Set(data.props.map((p) => p.market))];
   const allBooks = [...new Set(data.props.flatMap((p) => p.books.map((b) => b.book)))];
   const [shown, setShown] = useState(60);
-  const visible = useMemo(() => new Set(data.props.filter((p) => (game === "all" || p.matchup === game) && `${p.player} ${p.market}`.toLowerCase().includes(q.toLowerCase())).slice(0, shown).map((p) => p.id)), [data.props, game, q, shown]);
+  const visible = useMemo(() => new Set(data.props.filter((p) => (game === "all" || p.matchup === game) && `${p.player} ${p.market}`.toLowerCase().includes(q.toLowerCase())).slice(0, minHit === "0" ? shown : Math.max(shown, 200)).map((p) => p.id)), [data.props, game, q, shown, minHit]);
   const logs = useQueries({ queries: data.props.map((p) => ({ ...logQuery(p.league, p.player, p.marketKey), enabled: !p.history && !!p.marketKey && visible.has(p.id) })) });
   const rows = data.props.map((p, i) => {
     const log = p.history ? { team: p.team ?? "", position: p.position ?? "", games: p.history } : logs[i]?.data;
@@ -97,6 +97,8 @@ function PropsPage() {
             <button onClick={() => setHotOnly((v) => !v)} className={chip(hotOnly)}>🔥 Hot</button>
             <button onClick={() => setFavOnly((v) => !v)} className={chip(favOnly)}>Favorable matchup</button>
             <button onClick={() => setPlusEv((v) => !v)} className={chip(plusEv)}>+EV</button>
+            <button onClick={() => { const on = !(minHit === "100" && range === "5"); setRange("5"); setMinHit(on ? "100" : "0"); }} className={chip(minHit === "100" && range === "5")}>💯 L5</button>
+            <button onClick={() => { const on = !(minHit === "100" && range === "10"); setRange("10"); setMinHit(on ? "100" : "0"); }} className={chip(minHit === "100" && range === "10")}>💯 L10</button>
           </div>
         </div>
         {loadingCount > 0 && <p className="pt-3 text-xs font-bold text-muted-foreground">Crunching game logs… {loadingCount} left</p>}
@@ -111,7 +113,7 @@ function PropsPage() {
           <SheetHeader><SheetTitle>Current filters</SheetTitle></SheetHeader>
           <div className="space-y-6 px-4 pb-6">
             <div><p className="mb-2 text-sm font-bold">Sort by</p><div className="flex flex-wrap gap-2">{([["score", "Edgeline score"], ["hit", "Hit rate"], ["odds", "Best odds"], ["time", "Start time"]] as const).map(([k, l]) => <button key={k} onClick={() => setSort(k)} className={chip(sort === k)}>{l}</button>)}</div></div>
-            <div><p className="mb-2 text-sm font-bold">Minimum hit rate (L{range})</p><div className="flex flex-wrap gap-2">{["0", "60", "70", "80"].map((v) => <button key={v} onClick={() => setMinHit(v)} className={chip(minHit === v)}>{v === "0" ? "Any" : `${v}%+`}</button>)}</div></div>
+            <div><p className="mb-2 text-sm font-bold">Minimum hit rate (L{range})</p><div className="flex flex-wrap gap-2">{["0", "60", "70", "80", "100"].map((v) => <button key={v} onClick={() => setMinHit(v)} className={chip(minHit === v)}>{v === "0" ? "Any" : v === "100" ? "100%" : `${v}%+`}</button>)}</div></div>
             <div><p className="mb-2 text-sm font-bold">Markets</p><div className="flex flex-wrap gap-2">{allMarkets.map((m) => <button key={m} onClick={() => toggle(setMarkets, m)} className={chip(markets.includes(m))}>{m}</button>)}</div></div>
             <div><p className="mb-2 text-sm font-bold">Sportsbooks</p><div className="flex flex-wrap gap-2">{allBooks.map((b) => <button key={b} onClick={() => toggle(setBooks, b)} className={chip(books.includes(b))}>{bookName(b)}</button>)}</div></div>
             <label className="flex items-center justify-between text-sm font-bold">Hot streaks only<Switch checked={hotOnly} onCheckedChange={setHotOnly} /></label>
