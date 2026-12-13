@@ -27,6 +27,8 @@ async function fd(path: string, ttl: number): Promise<FdPage | null> {
   } catch (e) { console.error("FanDuel fetch error", e); return null; }
 }
 
+const KEYS: [RegExp, string][] = [[/^\d(st|nd|rd|th) quarter/i, ""], [/pass(ing)? yards/i, "player_pass_yds"], [/rush(ing)? yards/i, "player_rush_yds"], [/receiving yards/i, "player_reception_yds"], [/receptions/i, "player_receptions"], [/three|3-?pt|threes/i, "player_threes"], [/rebounds/i, "player_rebounds"], [/assists/i, "player_assists"], [/steals/i, "player_steals"], [/blocks/i, "player_blocks"], [/shots on goal/i, "player_shots_on_goal"], [/goals/i, "player_goals"], [/strikeouts/i, "player_strikeouts"], [/total bases/i, "player_total_bases"], [/rbi/i, "player_rbis"], [/hits/i, "player_hits"], [/points/i, "player_points"]];
+const keyFor = (market: string) => KEYS.find(([r]) => r.test(market))?.[1] ?? "";
 const price = (r?: Runner) => r?.winRunnerOdds?.americanDisplayOdds?.americanOddsInt;
 const etDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const abbr = (n: string) => { const p = n.split(" "); return (p.length > 1 ? p.map((x) => x[0]).join("") : n.slice(0, 3)).toUpperCase().slice(0, 4); };
@@ -36,7 +38,7 @@ async function board(league: LeagueId, day?: string) {
   const page = await fd(`/content-managed-page?${COMMON}&timezone=America/New_York&page=CUSTOM&customPageId=${PAGE[league]}`, 2 * 60_000);
   const a = page?.attachments;
   if (!a?.events) return null;
-  const events = Object.values(a.events).filter((e) => split(e.name) && e.openDate && (!day || etDay(e.openDate) === day));
+  const events = Object.values(a.events).filter((e) => split(e.name) && !/[()]/.test(e.name) && e.openDate && (!day || etDay(e.openDate) === day));
   return { events, markets: Object.values(a.markets ?? {}) };
 }
 
@@ -84,7 +86,7 @@ export async function fanduelProps(league: LeagueId, day: string): Promise<LiveP
       const op = price(o), up = price(u);
       if (!o || o.handicap == null || (op == null && up == null)) continue;
       const id = `fd-${player}-${market}-${o.handicap}`.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
-      out.push({ id, league, home: t.home, away: t.away, player, market, marketKey: (m.marketType ?? "").toLowerCase(), line: o.handicap,
+      out.push({ id, league, home: t.home, away: t.away, player, market, marketKey: keyFor(market), line: o.handicap,
         ...(op != null ? { over: { price: op, book: "fanduel" } } : {}), ...(up != null ? { under: { price: up, book: "fanduel" } } : {}),
         matchup: `${abbr(t.away)} @ ${abbr(t.home)}`, commence: e.openDate!, books: [{ book: "fanduel", ...(op != null ? { over: op } : {}), ...(up != null ? { under: up } : {}) }] });
     }

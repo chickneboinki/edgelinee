@@ -162,6 +162,7 @@ export async function loadProjectionProps(league: LeagueId, dayISO?: string): Pr
         const full = resolveStat(averages, m.stat);
         if (full === null || full <= 0) return [];
         const avg = full * (m.share ?? 1);
+        if (avg < m.min || (m.share && avg < 5)) return []; // no long-shot lines for bench players
         const line = Math.max(m.min, Math.min(m.max, Math.floor(avg) + 0.5));
         const id = `${e.id}-${p.id}-${m.key}`.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
         return [{

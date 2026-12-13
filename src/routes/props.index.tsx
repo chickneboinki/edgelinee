@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { SlidersHorizontal, Search } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DataNotice, Empty, LeagueTabs, OddsButton, PageHeader, Pills, DayPicker, ResultBadge } from "@/components/app/ui";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -53,10 +53,12 @@ function PropsPage() {
   const [books, setBooks] = useState<string[]>([]);
   const allMarkets = [...new Set(data.props.map((p) => p.market))];
   const allBooks = [...new Set(data.props.flatMap((p) => p.books.map((b) => b.book)))];
-  const logs = useQueries({ queries: data.props.map((p) => ({ ...logQuery(p.league, p.player, p.marketKey), enabled: !p.history })) });
+  const [shown, setShown] = useState(60);
+  const visible = useMemo(() => new Set(data.props.filter((p) => (game === "all" || p.matchup === game) && `${p.player} ${p.market}`.toLowerCase().includes(q.toLowerCase())).slice(0, shown).map((p) => p.id)), [data.props, game, q, shown]);
+  const logs = useQueries({ queries: data.props.map((p) => ({ ...logQuery(p.league, p.player, p.marketKey), enabled: !p.history && !!p.marketKey && visible.has(p.id) })) });
   const rows = data.props.map((p, i) => {
     const log = p.history ? { team: p.team ?? "", position: p.position ?? "", games: p.history } : logs[i]?.data;
-    return { p, loading: !p.history && (logs[i]?.isPending ?? false), i: insight(p, side, log, table, books) };
+    return { p, loading: !p.history && visible.has(p.id) && (logs[i]?.isFetching ?? false), i: insight(p, side, log, table, books) };
   });
   const hitOf = (r: (typeof rows)[number]) => r.i.rates[rangeKey[range]];
   const list = rows
@@ -69,7 +71,7 @@ function PropsPage() {
       : sort === "odds" ? (b.i.quote?.price ?? -9999) - (a.i.quote?.price ?? -9999)
       : a.p.commence.localeCompare(b.p.commence));
   const active = [plusOnly, hotOnly, favOnly, plusEv, minHit !== "0"].filter(Boolean).length + markets.length + books.length;
-  const loadingCount = logs.filter((l, i) => !data.props[i]?.history && l.isPending).length;
+  const loadingCount = logs.filter((l) => l.isFetching).length;
   const reset = () => { setPlusOnly(false); setHotOnly(false); setFavOnly(false); setPlusEv(false); setMinHit("0"); setMarkets([]); setBooks([]); };
   const leagueLabel = LEAGUES.find((l) => l.id === league)?.label;
   const chip = (on: boolean) => `rounded-full border px-3 py-1 text-sm font-bold ${on ? "border-primary bg-primary text-primary-foreground" : ""}`;
@@ -97,10 +99,11 @@ function PropsPage() {
             <button onClick={() => setPlusEv((v) => !v)} className={chip(plusEv)}>+EV</button>
           </div>
         </div>
-        {loadingCount > 0 && <p className="pt-3 text-xs font-bold text-muted-foreground">Crunching game logs… {data.props.length - loadingCount}/{data.props.length}</p>}
+        {loadingCount > 0 && <p className="pt-3 text-xs font-bold text-muted-foreground">Crunching game logs… {loadingCount} left</p>}
         {list.length === 0 ? <Empty title={`There are currently no active player props for ${leagueLabel} matching your filters`} /> : (
-          <div className="grid gap-3 py-4 md:grid-cols-2 lg:grid-cols-3">{list.map(({ p, i, loading }) => <PropCard key={p.id} p={p} side={side} range={range} i={i} loading={loading} day={day} />)}</div>
+          <div className="grid gap-3 py-4 md:grid-cols-2 lg:grid-cols-3">{list.slice(0, shown).map(({ p, i, loading }) => <PropCard key={p.id} p={p} side={side} range={range} i={i} loading={loading} day={day} />)}</div>
         )}
+        {list.length > shown && <button onClick={() => setShown((n) => n + 60)} className="mb-4 w-full rounded-xl border py-2.5 text-sm font-bold">Show more ({list.length - shown} left)</button>}
         <p className="pb-6 text-xs text-muted-foreground">{data.live ? "Lines from The Odds API. Hit rates, streaks and defense ranks from real games (ESPN). Edgeline score blends recent hit rate with the books' no-vig price, adjusted for matchup." : "Season-average projections use current ESPN rosters and stats; sample lines are clearly labeled and are not sportsbook prices."}</p>
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
