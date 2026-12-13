@@ -141,7 +141,7 @@ async function loadBookProps(league: LeagueId): Promise<{ props: LiveProp[]; liv
   return { props: [...props.values()].sort((a, b) => a.commence.localeCompare(b.commence) || a.player.localeCompare(b.player)), live: true };
 }
 
-function sampleLiveProps(league: LeagueId): LiveProp[] {
+export function sampleLiveProps(league: LeagueId): LiveProp[] {
   const day = new Date().toISOString().slice(0, 10);
   return sampleProps(league, day).map((p) => {
     const marketKey = Object.entries(PROP_MARKETS).find(([, m]) => m.label === p.market)?.[0] ?? "player_points";
@@ -166,7 +166,8 @@ export async function loadProps(league: LeagueId, day?: string): Promise<{ props
   }
   const projected = await loadProjectionProps(league, day).catch(() => []);
   if (projected.length) return { props: projected, live: false, error: "Edgeline projection odds — our model, not sportsbook prices." };
-  return { props: isToday ? sampleLiveProps(league) : [], live: false, error: "Edgeline projection odds." };
+  // Real players only: no made-up names when ESPN has nothing for this day.
+  return { props: [], live: false, error: "No player props for this day yet." };
 }
 
 // ---------- player game log ----------

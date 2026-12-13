@@ -6,7 +6,14 @@ import type { LiveProp } from "./stats.server";
 import { edgelinePrice } from "./projection-odds";
 import { boxStat, loadBoxValues } from "./live.server";
 
-type Market = { key: string; label: string; stat: string; min: number; max: number };
+type Market = { key: string; label: string; stat: string; min: number; max: number; share?: number };
+// Football quarter props: a quarter is roughly a quarter of the game average.
+const QUARTER_MARKETS: Market[] = (["1st", "2nd", "3rd", "4th"] as const).flatMap((q, i) => [
+  { key: `player_rush_yds_q${i + 1}`, label: `${q} Quarter Rushing Yards`, stat: "rushingYards", min: 0.5, max: 40, share: 0.25 },
+  { key: `player_reception_yds_q${i + 1}`, label: `${q} Quarter Receiving Yards`, stat: "receivingYards", min: 0.5, max: 40, share: 0.25 },
+  { key: `player_pass_yds_q${i + 1}`, label: `${q} Quarter Passing Yards`, stat: "passingYards", min: 20, max: 110, share: 0.25 },
+]);
+const FOOTBALL_SKILL = new Set(["QB", "RB", "FB", "WR", "TE"]);
 const MARKETS: Record<LeagueId, Market[]> = {
   nba: [
     { key: "player_points", label: "Points", stat: "avgPoints", min: 4, max: 40 },
@@ -25,12 +32,14 @@ const MARKETS: Record<LeagueId, Market[]> = {
     { key: "player_rush_yds", label: "Rushing Yards", stat: "rushingYards", min: 15, max: 140 },
     { key: "player_reception_yds", label: "Receiving Yards", stat: "receivingYards", min: 15, max: 140 },
     { key: "player_receptions", label: "Receptions", stat: "receptions", min: 1.5, max: 12 },
+    ...QUARTER_MARKETS,
   ],
   ncaaf: [
     { key: "player_pass_yds", label: "Passing Yards", stat: "passingYards", min: 100, max: 400 },
     { key: "player_rush_yds", label: "Rushing Yards", stat: "rushingYards", min: 20, max: 180 },
     { key: "player_reception_yds", label: "Receiving Yards", stat: "receivingYards", min: 15, max: 150 },
     { key: "player_receptions", label: "Receptions", stat: "receptions", min: 1.5, max: 12 },
+    ...QUARTER_MARKETS,
   ],
   nhl: [
     { key: "player_points", label: "Points", stat: "avgPoints", min: 0.5, max: 3 },
@@ -85,7 +94,8 @@ type Board = {
     }[];
   }[];
 };
-type Roster = { athletes?: { id: string; displayName: string; position?: { abbreviation?: string; displayName?: string } }[] };
+type RosterAthlete = { id: string; displayName: string; position?: { abbreviation?: string; displayName?: string } };
+type Roster = { athletes?: (RosterAthlete & { items?: RosterAthlete[] })[] };
 type Overview = { statistics?: { names?: string[]; splits?: { displayName?: string; stats?: (string | number | null)[] }[] } };
 type Athlete = { id: string; name: string; position: string };
 
@@ -99,18 +109,26 @@ function resolveStat(raw: Record<string, number>, key: string): number | null {
 async function seasonAverages(league: LeagueId, id: string): Promise<Record<string, number>> {
   const d = await getJson<Overview>(`https://site.api.espn.com/apis/common/v3/sports/${ESPN_PATH[league]}/athletes/${id}/overview`, 6 * 3600_000);
   const st = d?.statistics;
-  const split = st?.splits?.find((s) => /regular/i.test(s.displayName ?? "")) ?? st?.splits?.[0];
+  const football = league === "nfl" || league === "ncaaf";
+  // Football splits are season totals; "Last 5 Games" / 5 gives a per-game average.
+  const last5 = football ? st?.splits?.find((s) => /last 5/i.test(s.displayName ?? "")) : undefined;
+  const split = last5 ?? st?.splits?.find((s) => /regular/i.test(s.displayName ?? "")) ?? st?.splits?.[0];
+  const perGame = last5 ? 5 : 1;
   const raw: Record<string, number> = {};
   for (const [i, name] of (st?.names ?? []).entries()) {
-    const n = Number(split?.stats?.[i]);
-    if (Number.isFinite(n)) raw[name] = n;
+    const n = Number(String(split?.stats?.[i] ?? "").replace(/,/g, ""));
+    if (Number.isFinite(n)) raw[name] = /pct|per|avg|rating|long/i.test(name) ? n : n / perGame;
   }
   return raw;
 }
 
 async function roster(league: LeagueId, teamId: string): Promise<Athlete[]> {
   const d = await espn<Roster>(league, `teams/${teamId}/roster`, 60 * 60_000);
-  return (d?.athletes ?? []).filter((a) => a.id && a.displayName).slice(0, 12).map((a) => ({
+  // Football rosters are grouped (offense/defense/special teams) under `items`.
+  const all = (d?.athletes ?? []).flatMap((a) => a.items ?? [a]);
+  const football = league === "nfl" || league === "ncaaf";
+  const pool = football ? all.filter((a) => FOOTBALL_SKILL.has(a.position?.abbreviation ?? "")) : all;
+  return pool.filter((a) => a.id && a.displayName).slice(0, football ? 16 : 12).map((a) => ({
     id: String(a.id),
     name: a.displayName,
     position: a.position?.abbreviation ?? a.position?.displayName ?? "",
@@ -141,9 +159,10 @@ export async function loadProjectionProps(league: LeagueId, dayISO?: string): Pr
     const rows = await Promise.all(players.map(async (p) => {
       const averages = await seasonAverages(league, p.id);
       return MARKETS[league].flatMap((m): LiveProp[] => {
-        const avg = resolveStat(averages, m.stat);
-        if (avg === null || avg <= 0) return [];
-        const line = Math.max(m.min, Math.min(m.max, Math.round(avg * 2) / 2));
+        const full = resolveStat(averages, m.stat);
+        if (full === null || full <= 0) return [];
+        const avg = full * (m.share ?? 1);
+        const line = Math.max(m.min, Math.min(m.max, Math.floor(avg) + 0.5));
         const id = `${e.id}-${p.id}-${m.key}`.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
         return [{
           id, league, home: home.displayName, away: away.displayName,
@@ -152,7 +171,7 @@ export async function loadProjectionProps(league: LeagueId, dayISO?: string): Pr
           commence: e.date, books: [edgelinePrice(avg, line)], projection: true, seasonAvg: avg,
           team: p.team, opp: p.opp, position: p.position,
           ...(() => {
-            const actual = box ? boxStat(box.get(p.name), m.key) : null;
+            const actual = box && !m.share ? boxStat(box.get(p.name), m.key) : null;
             return actual === null ? {} : { result: { actual, outcome: actual > line ? "over" as const : actual < line ? "under" as const : "push" as const } };
           })(),
         }];
